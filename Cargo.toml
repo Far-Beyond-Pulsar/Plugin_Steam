@@ -1,0 +1,33 @@
+[package]
+name = "publisher_steam_plugin"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+description = "The `pulsar.publisher_steam` plugin: publishing builds to Steam."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The plugin as a library of its own, loaded by the editor from plugins/editor:
+# cargo build -p publisher_steam_plugin --release --features dll
+dll = ["dep:plugin_editor_api", "plugin_editor_api/editor", "plugin_editor_api/shared-dylibs"]
+
+[dependencies]
+pulsar_plugins = { workspace = true }
+# The publisher contract this implements, and its tool runs.
+pulsar_platforms = { workspace = true }
+plugin_editor_api = { workspace = true, optional = true }
+smol = { workspace = true }
+# The Steam page of the project settings.
+engine_state = { workspace = true }
+pulsar_settings = { workspace = true }
+# The build script is written beside the upload's output.
+engine_fs = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

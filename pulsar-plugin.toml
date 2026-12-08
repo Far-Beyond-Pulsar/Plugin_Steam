@@ -1,0 +1,15 @@
+# The `pulsar.publisher_steam` plugin's descriptor. A project enables or
+# disables it in its Pulsar.toml (`[plugins]`); disabled, Steam is not offered
+# by the publish button. Its root crate carries this file
+# (`pulsar_plugins::installed!`).
+id = "pulsar.publisher_steam"
+name = "Steam"
+description = "Publish builds to Steam: uploads each platform's packaged game to its depot with steamcmd"
+enabled_by_default = true
+requires = []
+
+# The plugin's root crate (the package in this directory): the one place it
+# registers everything it contributes. Build tooling only: a game never links
+# it.
+root = "publisher_steam_plugin"
+editor_only = true
