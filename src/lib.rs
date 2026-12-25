@@ -8,6 +8,9 @@
 //! No password is stored or asked for: `steamcmd` keeps the sign-in of an
 //! account that has signed in once on this machine.
 
+// The settings' text, in the Interface Language (`locales/`).
+rust_i18n::i18n!("locales", fallback = "en");
+
 mod script;
 mod settings;
 mod upload;
@@ -20,6 +23,8 @@ use settings::SteamSettings;
 pulsar_plugins::installed!("pulsar-plugin.toml", build);
 
 pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
+    // Text registered in English, translated where shown (`locales/`).
+    pulsar_plugins::translations!(p);
     p.add(pulsar_plugins::PluginIcon {
         origin: p.origin(),
         format: pulsar_plugins::IconFormat::Png,
