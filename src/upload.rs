@@ -214,7 +214,10 @@ mod tests {
     #[test]
     fn the_output_decides_how_a_run_ended() {
         assert_eq!(
-            after(&["Successfully finished appID 480 build (BuildID 912)."], true),
+            after(
+                &["Successfully finished appID 480 build (BuildID 912)."],
+                true
+            ),
             Ok(Some("912".to_owned()))
         );
         assert!(after(&["ERROR! Failed to commit build"], true).is_err());

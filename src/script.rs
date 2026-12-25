@@ -132,7 +132,10 @@ mod tests {
     fn a_bundle_arrives_as_a_bundle_and_two_builds_do_not_share_a_depot() {
         let (root, local, remote) = content(Path::new("out/Game.app")).unwrap();
         assert_eq!(root, PathBuf::from("out"));
-        assert_eq!((local.as_str(), remote.as_str()), ("Game.app/*", "Game.app"));
+        assert_eq!(
+            (local.as_str(), remote.as_str()),
+            ("Game.app/*", "Game.app")
+        );
         let builds = [
             build(TargetPlatform::WindowsX86_64Msvc, "a"),
             build(TargetPlatform::WindowsX86_64Gnu, "b"),
