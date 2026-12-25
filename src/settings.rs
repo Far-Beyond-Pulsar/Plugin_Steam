@@ -99,7 +99,11 @@ impl SteamSettings {
         let bad_depot = self.depots.iter().any(|d| !d.is_empty() && id(d).is_none());
         let any_depot = self.depots.iter().any(|d| id(d).is_some());
         found.push(if bad_depot {
-            Requirement::missing("Depots", "a depot is not a number", "Enter depot ids as numbers")
+            Requirement::missing(
+                "Depots",
+                "a depot is not a number",
+                "Enter depot ids as numbers",
+            )
         } else if !any_depot {
             Requirement::missing(
                 "Depots",
@@ -176,67 +180,68 @@ pub(crate) fn register(config: &'static ConfigManager) {
             &format!("The depot {system} builds are uploaded to. Empty: {system} is not published"),
         )
     };
-    let schema = NamespaceSchema::new("Steam", "Publishing builds to Steam")
-        .setting(
-            APP_ID,
-            text(
-                "App ID",
-                "App",
-                "480",
-                "The game's app id on the Steamworks partner site",
-            ),
+    let schema = NamespaceSchema::new(
+        "Steam",
+        "Publishing builds to Steam",
+    )
+    .setting(
+        APP_ID,
+        text(
+            "App ID",
+            "App",
+            "480",
+            "The game's app id on the Steamworks partner site",
+        ),
+    )
+    .setting(
+        ACCOUNT,
+        text(
+            "Upload Account",
+            "App",
+            "sign-in name",
+            "The Steam account that uploads. Sign it in once on this machine with `steamcmd +login <name> +quit`; no password is stored in the project",
+        ),
+    )
+    .setting(
+        STEAMCMD,
+        text(
+            "steamcmd",
+            "App",
+            "found automatically",
+            "Where steamcmd is. Empty: the STEAMCMD environment variable, then PATH",
+        ),
+    )
+    .setting(DEPOTS[0], depot("Windows"))
+    .setting(DEPOTS[1], depot("Linux"))
+    .setting(DEPOTS[2], depot("macOS"))
+    .setting(
+        BRANCH,
+        text(
+            "Set Live On Branch",
+            "Upload",
+            "none",
+            "The beta branch an uploaded build is set live on. Empty: the build is uploaded and not set live",
+        ),
+    )
+    .setting(
+        DESCRIPTION,
+        text(
+            "Build Description",
+            "Upload",
+            "shown in the build list",
+            "What the build is called on the partner site. Empty: its profile and platforms",
+        ),
+    )
+    .setting(
+        PREVIEW,
+        SchemaEntry::new(
+            "Have steamcmd go through the build without uploading anything",
+            ConfigValue::Bool(false),
         )
-        .setting(
-            ACCOUNT,
-            text(
-                "Upload Account",
-                "App",
-                "sign-in name",
-                "The Steam account that uploads. Sign it in once on this machine with \
-                 `steamcmd +login <name> +quit`; no password is stored in the project",
-            ),
-        )
-        .setting(
-            STEAMCMD,
-            text(
-                "steamcmd",
-                "App",
-                "found automatically",
-                "Where steamcmd is. Empty: the STEAMCMD environment variable, then PATH",
-            ),
-        )
-        .setting(DEPOTS[0], depot("Windows"))
-        .setting(DEPOTS[1], depot("Linux"))
-        .setting(DEPOTS[2], depot("macOS"))
-        .setting(
-            BRANCH,
-            text(
-                "Set Live On Branch",
-                "Upload",
-                "none",
-                "The beta branch an uploaded build is set live on. Empty: the build is uploaded \
-                 and not set live",
-            ),
-        )
-        .setting(
-            DESCRIPTION,
-            text(
-                "Build Description",
-                "Upload",
-                "shown in the build list",
-                "What the build is called on the partner site. Empty: its profile and platforms",
-            ),
-        )
-        .setting(
-            PREVIEW,
-            SchemaEntry::new(
-                "Have steamcmd go through the build without uploading anything",
-                ConfigValue::Bool(false),
-            )
-            .label("Preview Only")
-            .page("Upload")
-            .field_type(FieldType::Checkbox),
-        );
+        .label("Preview Only")
+        .page("Upload")
+        .field_type(FieldType::Checkbox),
+    );
     let _ = config.register(NAMESPACE, OWNER, schema);
 }
 
