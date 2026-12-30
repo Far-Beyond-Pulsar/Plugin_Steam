@@ -15,6 +15,9 @@
 //! nobody pass the kit on. So the library is loaded while the game runs, and
 //! packaging takes it from the SDK the developer has.
 
+// A dedicated server has only the script functions and the settings page.
+#![cfg_attr(not(any(feature = "client", feature = "editor")), allow(dead_code))]
+
 // The settings' text, in the Interface Language (`locales/`).
 #[cfg(feature = "editor")]
 rust_i18n::i18n!("locales", fallback = "en");
