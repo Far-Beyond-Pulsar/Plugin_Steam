@@ -6,6 +6,7 @@ use engine_state::settings::{
 };
 #[cfg(feature = "editor")]
 use pulsar_platforms::{PlatformFamily, Requirement};
+use pulsar_settings::project::TAG_NOT_SHIPPED;
 
 #[cfg(feature = "editor")]
 use crate::publish::SYSTEMS;
@@ -299,7 +300,8 @@ pub(crate) fn register(config: &'static ConfigManager) {
         )
         .label("Steamworks SDK")
         .page("Game")
-        .field_type(FieldType::PathSelector { directory: true }),
+        .field_type(FieldType::PathSelector { directory: true })
+        .tag(TAG_NOT_SHIPPED),
     )
     .setting(
         ACCOUNT,
@@ -308,7 +310,8 @@ pub(crate) fn register(config: &'static ConfigManager) {
             "App",
             "sign-in name",
             "The Steam account that uploads. Sign it in once on this machine with `steamcmd +login <name> +quit`; no password is stored in the project",
-        ),
+        )
+        .tag(TAG_NOT_SHIPPED),
     )
     .setting(
         STEAMCMD,
@@ -317,7 +320,8 @@ pub(crate) fn register(config: &'static ConfigManager) {
             "App",
             "found automatically",
             "Where steamcmd is. Empty: the STEAMCMD environment variable, then PATH",
-        ),
+        )
+        .tag(TAG_NOT_SHIPPED),
     )
     .setting(DEPOTS[0], depot("Windows"))
     .setting(DEPOTS[1], depot("Linux"))
