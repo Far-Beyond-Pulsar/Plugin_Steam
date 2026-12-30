@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 default = ["client"]
 # Steam in the running game. A dedicated server is built without it: the script
 # functions are there and say that there is no Steam.
-client = ["dep:libloading"]
+client = ["dep:libloading", "dep:pulsar_sessions"]
 # Publishing, and putting Steam's library into a packaged game. A game links
 # the crate without it.
 editor = ["dep:pulsar_platforms", "dep:smol", "dep:rust-i18n"]
@@ -43,6 +43,8 @@ twox-hash = { workspace = true }
 # Steam's library is loaded while the game runs: nothing links it, and a game
 # without it runs.
 libloading = { workspace = true, optional = true }
+# Online games through Steam's lobbies.
+pulsar_sessions = { workspace = true, optional = true }
 
 # The publisher contract this implements, and its tool runs.
 pulsar_platforms = { workspace = true, optional = true }

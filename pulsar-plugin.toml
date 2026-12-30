@@ -4,7 +4,7 @@
 # carries this file (`pulsar_plugins::installed!`).
 id = "pulsar.publisher_steam"
 name = "Steam"
-description = "Steam in your game: achievements, stats, the overlay and cloud saves. And publishing: uploads each platform's packaged game to its depot with steamcmd"
+description = "Steam in your game: achievements, stats, the overlay, cloud saves and online games with friends. And publishing: uploads each platform's packaged game to its depot with steamcmd"
 enabled_by_default = true
 requires = []
 
