@@ -107,6 +107,7 @@ fn read_answer(kind: c_int, data: &[u8]) -> Option<Answer> {
                 2 => Err("The game is over".to_owned()),
                 4 => Err("The game is full".to_owned()),
                 3 | 6 | 10 | 11 => Err("The host does not let you in".to_owned()),
+                15 => Err("Too many tries to join. Wait a moment and try again".to_owned()),
                 why => Err(format!("Steam did not let you in (reason {why})")),
             },
         }),
