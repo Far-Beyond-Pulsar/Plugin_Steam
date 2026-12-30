@@ -8,7 +8,7 @@ use smol::io::{AsyncBufReadExt as _, AsyncRead, BufReader};
 use smol::process::Stdio;
 use smol::stream::StreamExt as _;
 
-use crate::script;
+use super::script;
 use crate::settings::SteamSettings;
 
 /// The names `steamcmd` goes by.
