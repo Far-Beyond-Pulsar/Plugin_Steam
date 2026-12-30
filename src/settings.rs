@@ -1,14 +1,18 @@
-//! The project settings of publishing to Steam (`project.steam`).
+//! The project settings of Steam (`project.steam`): of a game that uses it and
+//! of publishing to it.
 
 use engine_state::settings::{
     ConfigManager, ConfigValue, FieldType, NamespaceSchema, SchemaEntry, global_config,
 };
+#[cfg(feature = "editor")]
 use pulsar_platforms::{PlatformFamily, Requirement};
+use pulsar_settings::project::TAG_NOT_SHIPPED;
 
-use crate::SYSTEMS;
+#[cfg(feature = "editor")]
+use crate::publish::SYSTEMS;
 
 const NAMESPACE: &str = "project";
-/// The settings owner, and the publisher's id.
+/// The settings' owner, and the publisher's id.
 pub(crate) const OWNER: &str = "steam";
 
 const APP_ID: &str = "app_id";
@@ -18,8 +22,77 @@ const BRANCH: &str = "branch";
 const DESCRIPTION: &str = "description";
 const PREVIEW: &str = "preview";
 const DEPOTS: [&str; 3] = ["windows_depot", "linux_depot", "macos_depot"];
+const IN_GAME: &str = "in_game";
+const SDK: &str = "sdk";
+const CLOUD_SAVES: &str = "cloud_saves";
+const THROUGH_STEAM: &str = "start_through_steam";
 
-/// The project's Steam settings, as typed (trimmed).
+/// The text saved under `key`, trimmed; empty when there is none.
+fn text(config: &ConfigManager, key: &str) -> String {
+    config
+        .get(NAMESPACE, OWNER, key)
+        .ok()
+        .and_then(|value| value.as_str().ok().map(|value| value.trim().to_owned()))
+        .unwrap_or_default()
+}
+
+fn flag(config: &ConfigManager, key: &str, default: bool) -> bool {
+    config
+        .get(NAMESPACE, OWNER, key)
+        .ok()
+        .and_then(|value| value.as_bool().ok())
+        .unwrap_or(default)
+}
+
+/// What the project says of Steam in its game.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GameSettings {
+    pub app_id: String,
+    /// The game uses Steam where it can.
+    pub in_game: bool,
+    /// The Steamworks SDK's folder; empty: `STEAMWORKS_SDK`.
+    pub sdk: String,
+    pub cloud_saves: bool,
+    /// A game started by its program starts again from Steam.
+    pub through_steam: bool,
+}
+
+impl Default for GameSettings {
+    fn default() -> Self {
+        Self {
+            app_id: String::new(),
+            in_game: true,
+            sdk: String::new(),
+            cloud_saves: true,
+            through_steam: false,
+        }
+    }
+}
+
+impl GameSettings {
+    pub(crate) fn from_project() -> Self {
+        Self::from_config(global_config())
+    }
+
+    fn from_config(config: &ConfigManager) -> Self {
+        let default = Self::default();
+        Self {
+            app_id: text(config, APP_ID),
+            in_game: flag(config, IN_GAME, default.in_game),
+            sdk: text(config, SDK),
+            cloud_saves: flag(config, CLOUD_SAVES, default.cloud_saves),
+            through_steam: flag(config, THROUGH_STEAM, default.through_steam),
+        }
+    }
+
+    /// The app the game is on Steam, when it uses Steam at all.
+    pub(crate) fn app(&self) -> Option<u32> {
+        id(&self.app_id).filter(|_| self.in_game)
+    }
+}
+
+/// The project's settings of publishing to Steam, as typed (trimmed).
+#[cfg(feature = "editor")]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SteamSettings {
     pub app_id: String,
@@ -40,6 +113,7 @@ fn id(text: &str) -> Option<u32> {
     text.parse().ok().filter(|id| *id > 0)
 }
 
+#[cfg(feature = "editor")]
 /// What an account or branch name may hold. Both reach `steamcmd`, where a
 /// space or a leading `+` would be read as another command.
 fn is_name(text: &str, also: &[char]) -> bool {
@@ -48,19 +122,14 @@ fn is_name(text: &str, also: &[char]) -> bool {
         && !text.starts_with('-')
 }
 
+#[cfg(feature = "editor")]
 impl SteamSettings {
     pub(crate) fn from_project() -> Self {
         Self::from_config(global_config())
     }
 
     fn from_config(config: &ConfigManager) -> Self {
-        let text = |key: &str| {
-            config
-                .get(NAMESPACE, OWNER, key)
-                .ok()
-                .and_then(|value| value.as_str().ok().map(|value| value.trim().to_owned()))
-                .unwrap_or_default()
-        };
+        let text = |key: &str| text(config, key);
         Self {
             app_id: text(APP_ID),
             account: text(ACCOUNT),
@@ -68,10 +137,7 @@ impl SteamSettings {
             depots: DEPOTS.map(text),
             branch: text(BRANCH),
             description: text(DESCRIPTION),
-            preview: config
-                .get(NAMESPACE, OWNER, PREVIEW)
-                .ok()
-                .is_some_and(|value| value.as_bool().unwrap_or(false)),
+            preview: flag(config, PREVIEW, false),
         }
     }
 
@@ -172,6 +238,12 @@ pub(crate) fn register(config: &'static ConfigManager) {
                 multiline: false,
             })
     };
+    let checkbox = |label: &str, page: &str, on: bool, description: &str| {
+        SchemaEntry::new(description.to_owned(), ConfigValue::Bool(on))
+            .label(label)
+            .page(page)
+            .field_type(FieldType::Checkbox)
+    };
     let depot = |system: &str| {
         text(
             &format!("{system} Depot"),
@@ -182,7 +254,7 @@ pub(crate) fn register(config: &'static ConfigManager) {
     };
     let schema = NamespaceSchema::new(
         "Steam",
-        "Publishing builds to Steam",
+        "Steam in the game, and publishing builds to Steam",
     )
     .setting(
         APP_ID,
@@ -194,13 +266,52 @@ pub(crate) fn register(config: &'static ConfigManager) {
         ),
     )
     .setting(
+        IN_GAME,
+        checkbox(
+            "Use Steam In The Game",
+            "Game",
+            true,
+            "Achievements, stats, the overlay and cloud saves for players who have Steam. Without Steam the game runs as usual. Needs the App ID",
+        ),
+    )
+    .setting(
+        CLOUD_SAVES,
+        checkbox(
+            "Cloud Saves",
+            "Game",
+            true,
+            "Keep a copy of a packaged game's saves in Steam Cloud, for the player's other computers. Set the app's cloud quota on the Steamworks partner site first",
+        ),
+    )
+    .setting(
+        THROUGH_STEAM,
+        checkbox(
+            "Always Start Through Steam",
+            "Game",
+            false,
+            "A packaged game that is not started by Steam closes and starts again from Steam. Players without Steam cannot play it",
+        ),
+    )
+    .setting(
+        SDK,
+        SchemaEntry::new(
+            "The folder of the Steamworks SDK on this machine. Packaging takes Steam's library from it. Empty: the STEAMWORKS_SDK environment variable",
+            ConfigValue::String(String::new()),
+        )
+        .label("Steamworks SDK")
+        .page("Game")
+        .field_type(FieldType::PathSelector { directory: true })
+        .tag(TAG_NOT_SHIPPED),
+    )
+    .setting(
         ACCOUNT,
         text(
             "Upload Account",
             "App",
             "sign-in name",
             "The Steam account that uploads. Sign it in once on this machine with `steamcmd +login <name> +quit`; no password is stored in the project",
-        ),
+        )
+        .tag(TAG_NOT_SHIPPED),
     )
     .setting(
         STEAMCMD,
@@ -209,7 +320,8 @@ pub(crate) fn register(config: &'static ConfigManager) {
             "App",
             "found automatically",
             "Where steamcmd is. Empty: the STEAMCMD environment variable, then PATH",
-        ),
+        )
+        .tag(TAG_NOT_SHIPPED),
     )
     .setting(DEPOTS[0], depot("Windows"))
     .setting(DEPOTS[1], depot("Linux"))
@@ -234,18 +346,17 @@ pub(crate) fn register(config: &'static ConfigManager) {
     )
     .setting(
         PREVIEW,
-        SchemaEntry::new(
+        checkbox(
+            "Preview Only",
+            "Upload",
+            false,
             "Have steamcmd go through the build without uploading anything",
-            ConfigValue::Bool(false),
-        )
-        .label("Preview Only")
-        .page("Upload")
-        .field_type(FieldType::Checkbox),
+        ),
     );
     let _ = config.register(NAMESPACE, OWNER, schema);
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "editor"))]
 mod tests {
     use super::*;
 
@@ -301,5 +412,26 @@ mod tests {
         let config: &'static ConfigManager = Box::leak(Box::new(ConfigManager::new()));
         register(config);
         assert_eq!(SteamSettings::from_config(config), SteamSettings::default());
+        assert_eq!(GameSettings::from_config(config), GameSettings::default());
+    }
+
+    #[test]
+    fn every_setting_of_the_game_is_read() {
+        let config: &'static ConfigManager = Box::leak(Box::new(ConfigManager::new()));
+        register(config);
+        let page = config.owner_handle(NAMESPACE, OWNER).unwrap();
+        let set = |key: &str, value: ConfigValue| page.set(key, value).unwrap();
+        set(APP_ID, ConfigValue::String(" 480 ".into()));
+        set(SDK, ConfigValue::String("sdk".into()));
+        set(CLOUD_SAVES, ConfigValue::Bool(false));
+        set(THROUGH_STEAM, ConfigValue::Bool(true));
+        let read = GameSettings::from_config(config);
+        assert_eq!(read.app(), Some(480));
+        assert_eq!(
+            (read.sdk.as_str(), read.cloud_saves, read.through_steam),
+            ("sdk", false, true)
+        );
+        set(IN_GAME, ConfigValue::Bool(false));
+        assert_eq!(GameSettings::from_config(config).app(), None);
     }
 }

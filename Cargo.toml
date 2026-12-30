@@ -1,31 +1,54 @@
 [package]
 name = "publisher_steam_plugin"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MPL-2.0"
 publish = false
-description = "The `pulsar.publisher_steam` plugin: publishing builds to Steam."
+description = "The `pulsar.publisher_steam` plugin: Steam's features in a game, and publishing builds to Steam."
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [features]
+default = ["client"]
+# Steam in the running game. A dedicated server is built without it: the script
+# functions are there and say that there is no Steam.
+client = ["dep:libloading"]
+# Publishing, and putting Steam's library into a packaged game. A game links
+# the crate without it.
+editor = ["dep:pulsar_platforms", "dep:smol", "dep:rust-i18n"]
 # The plugin as a library of its own, loaded by the editor from plugins/editor:
 # cargo build -p publisher_steam_plugin --release --features dll
-dll = ["dep:plugin_editor_api", "plugin_editor_api/editor", "plugin_editor_api/shared-dylibs"]
+dll = ["editor", "dep:plugin_editor_api", "plugin_editor_api/editor", "plugin_editor_api/shared-dylibs"]
 
 [dependencies]
-rust-i18n = { workspace = true }
 pulsar_plugins = { workspace = true }
-# The publisher contract this implements, and its tool runs.
-pulsar_platforms = { workspace = true }
-plugin_editor_api = { workspace = true, optional = true }
-smol = { workspace = true }
-# The Steam page of the project settings.
+# The Steam page of the project settings, which the game reads too.
 engine_state = { workspace = true }
 pulsar_settings = { workspace = true }
-# The build script is written beside the upload's output.
+# The saved games, the build script and the look for Steam's library.
 engine_fs = { workspace = true }
+# When the game starts, saves and ticks.
+engine_backend = { path = "../../../crates/core/engine_backend", default-features = false }
+# The `steam::` functions and the overlay's event.
+pulsar_events = { workspace = true }
+pulsar_script_vm = { workspace = true }
+pulsar_world_registry = { workspace = true }
+inventory = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+# Which version of a save the cloud has.
+twox-hash = { workspace = true }
+# Steam's library is loaded while the game runs: nothing links it, and a game
+# without it runs.
+libloading = { workspace = true, optional = true }
+
+# The publisher contract this implements, and its tool runs.
+pulsar_platforms = { workspace = true, optional = true }
+smol = { workspace = true, optional = true }
+rust-i18n = { workspace = true, optional = true }
+plugin_editor_api = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
