@@ -12,6 +12,8 @@ use libloading::Library;
 use pulsar_events::gamma::{DynValue, SubscribeOptions};
 use pulsar_events::{EventHub, FlushPoint};
 
+mod online;
+
 use super::client::{self, with_steam};
 use super::events::OVERLAY_CHANGED;
 use super::script::Steam as _;
@@ -57,6 +59,28 @@ impl Behind {
         text.lines().map(str::to_owned).collect()
     }
 
+    fn member(&self, player: u64) {
+        // SAFETY: the stand-in declares it so.
+        unsafe {
+            let member = self
+                .0
+                .get::<unsafe extern "C" fn(u64)>("stand_in_member")
+                .unwrap();
+            member(player);
+        }
+    }
+
+    fn mail(&self, from: u64, data: &[u8]) {
+        // SAFETY: the stand-in declares it so, and copies the data.
+        unsafe {
+            let mail = self
+                .0
+                .get::<unsafe extern "C" fn(u64, *const u8, usize)>("stand_in_mail")
+                .unwrap();
+            mail(from, data.as_ptr(), data.len());
+        }
+    }
+
     fn says(&self, callback: c_int, data: &[u8]) {
         // SAFETY: the stand-in declares it so, and copies the data.
         unsafe {
@@ -94,6 +118,7 @@ fn a_game_has_steam_from_its_start_to_its_end() {
     }
     assert!(!with_steam("", |_| true));
     assert!(!with_steam("unlock it", |steam| steam.unlock("WIN")));
+    online::without_steam();
 
     // SAFETY: the file made above.
     let steam = Behind(unsafe { Library::new(&library) }.unwrap());
@@ -125,6 +150,8 @@ fn a_game_has_steam_from_its_start_to_its_end() {
 
     achievements_and_stats(&steam);
     the_overlay(&steam);
+    online::a_hosted_game(&steam);
+    online::a_joined_game(&steam);
 
     // A save is deleted with its copy, and one that is lost comes back.
     virtual_fs::write_file(&saves.join("Two.save"), b"two").unwrap();

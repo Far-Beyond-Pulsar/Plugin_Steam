@@ -27,12 +27,20 @@ const MOST_NOTED: usize = 64;
 /// The connection, while there is one.
 static STEAM: RwLock<Option<Client>> = RwLock::new(None);
 
+/// Why a game that uses Steam is not connected to it.
+static ABSENT: Mutex<Option<String>> = Mutex::new(None);
+
 /// The saved games in the cloud, while they are kept there. Its own lock: a
 /// save being written does not hold up the scripts.
 static CLOUD: Mutex<Option<CloudSaves>> = Mutex::new(None);
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Why the game is not connected to Steam, when it tried.
+pub(super) fn why_absent() -> Option<String> {
+    locked(&ABSENT).clone()
 }
 
 pub(super) struct Client {
@@ -121,6 +129,7 @@ pub(super) fn start_with(
         Ok(api) => api,
         Err(error) => {
             tracing::info!("The game runs without Steam: {error}");
+            *locked(&ABSENT) = Some(error);
             return GameStart::Continue;
         }
     };
@@ -129,6 +138,8 @@ pub(super) fn start_with(
     if settings.cloud_saves && game.packaged {
         *locked(&CLOUD) = CloudSaves::open(&api, game.saves, &api.steam_id().to_string());
     }
+    *locked(&ABSENT) = None;
+    super::sessions::started(std::env::args());
     *STEAM.write().unwrap_or_else(PoisonError::into_inner) = Some(Client {
         api,
         overlay_open: AtomicBool::new(false),
@@ -179,13 +190,23 @@ pub(super) fn tick(hub: &EventHub) {
                 News::StatsRefused(why) => {
                     tracing::warn!("Steam did not take the player's stats: {why}");
                 }
+                News::Answer { call, answer } => {
+                    super::sessions::answered(&client.api, call, answer);
+                }
+                News::Invited { lobby } => super::sessions::invited(lobby),
+                News::Knocked { player } => super::sessions::knocked(player),
             }
         }
+        super::sessions::tick(&client.api);
         client.send_stats(SEND_STATS_EVERY);
     });
 }
 
 impl Client {
+    pub(super) fn api(&self) -> &Api {
+        &self.api
+    }
+
     /// Send the changed stats, unless some were sent less than `every` ago.
     pub(super) fn send_stats(&self, every: Duration) {
         let mut stats = locked(&self.stats);

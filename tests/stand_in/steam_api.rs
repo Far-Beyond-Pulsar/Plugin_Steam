@@ -6,7 +6,7 @@
 #![crate_type = "cdylib"]
 #![allow(non_snake_case)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::{LazyLock, Mutex};
 
@@ -21,6 +21,12 @@ struct Steam {
     kills: i32,
     files: BTreeMap<String, Vec<u8>>,
     news: Vec<(c_int, Vec<u8>)>,
+    /// The one lobby's texts and members, and what the calls are answered with.
+    texts: BTreeMap<String, String>,
+    members: Vec<u64>,
+    answers: BTreeMap<u64, (c_int, Vec<u8>)>,
+    /// Datagrams from other players.
+    mail: VecDeque<(u64, Vec<u8>)>,
     /// What the message handed out last, and the text, point to.
     current: Vec<u8>,
     text: CString,
@@ -43,6 +49,12 @@ const APPS: usize = 0x30;
 const UTILS: usize = 0x40;
 const STATS: usize = 0x50;
 const STORAGE: usize = 0x60;
+const LOBBIES: usize = 0x70;
+const MESSAGES: usize = 0x80;
+const NET_UTILS: usize = 0x90;
+
+const PLAYER: u64 = 76_561_197_960_287_930;
+const LOBBY: u64 = 109_775_240_000_000_001;
 
 fn is(interface: Interface, expected: usize) {
     if interface as usize != expected {
@@ -64,6 +76,9 @@ accessors! {
     SteamAPI_SteamUtils_v011 = UTILS
     SteamAPI_SteamUserStats_v013 = STATS
     SteamAPI_SteamRemoteStorage_v016 = STORAGE
+    SteamAPI_SteamMatchmaking_v009 = LOBBIES
+    SteamAPI_SteamNetworkingMessages_SteamAPI_v002 = MESSAGES
+    SteamAPI_SteamNetworkingUtils_SteamAPI_v004 = NET_UTILS
 }
 
 /// The log so far, a line each; it starts over.
@@ -156,7 +171,7 @@ extern "C" fn SteamAPI_ManualDispatch_FreeLastCallback(_pipe: i32) {
 #[unsafe(no_mangle)]
 extern "C" fn SteamAPI_ISteamUser_GetSteamID(this: Interface) -> u64 {
     is(this, USER);
-    76_561_197_960_287_930
+    PLAYER
 }
 
 #[unsafe(no_mangle)]
@@ -369,4 +384,292 @@ unsafe extern "C" fn SteamAPI_ISteamRemoteStorage_FileWrite(
 extern "C" fn SteamAPI_ISteamRemoteStorage_FileDelete(this: Interface, name: Text) -> bool {
     is(this, STORAGE);
     with(|steam| steam.files.remove(&read(name)).is_some())
+}
+
+/// Another player is in the lobby, or the owner of the one to be joined.
+#[unsafe(no_mangle)]
+extern "C" fn stand_in_member(player: u64) {
+    with(|steam| steam.members.push(player));
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn stand_in_mail(from: u64, data: *const u8, len: usize) {
+    let data = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
+    with(|steam| steam.mail.push_back((from, data)));
+}
+
+/// Answer a new call with `data`, of the kind `callback`, as Steam does.
+fn ask(callback: c_int, data: Vec<u8>) -> u64 {
+    with(|steam| {
+        let call = steam.answers.len() as u64 + 1;
+        let mut completed = call.to_ne_bytes().to_vec();
+        completed.extend(callback.to_ne_bytes());
+        completed.extend((data.len() as u32).to_ne_bytes());
+        steam.news.push((703, completed));
+        steam.answers.insert(call, (callback, data));
+        call
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn SteamAPI_ManualDispatch_GetAPICallResult(
+    _pipe: i32,
+    call: u64,
+    to: *mut c_void,
+    len: c_int,
+    expected: c_int,
+    failed: *mut bool,
+) -> bool {
+    with(|steam| {
+        let (callback, data) = &steam.answers[&call];
+        assert_eq!((*callback, data.len() as c_int), (expected, len));
+        unsafe {
+            to.cast::<u8>()
+                .copy_from_nonoverlapping(data.as_ptr(), data.len());
+            *failed = false;
+        }
+        true
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_CreateLobby(
+    this: Interface,
+    kind: c_int,
+    members: c_int,
+) -> u64 {
+    is(this, LOBBIES);
+    with(|steam| {
+        steam.log.push(format!("lobby {kind} for {members}"));
+        steam.members = vec![PLAYER];
+        steam.texts.clear();
+    });
+    let mut data = 1i32.to_ne_bytes().to_vec();
+    if cfg!(windows) {
+        data.extend([0; 4]);
+    }
+    data.extend(LOBBY.to_ne_bytes());
+    ask(513, data)
+}
+
+/// Any lobby but the one there is, is gone.
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_JoinLobby(this: Interface, lobby: u64) -> u64 {
+    is(this, LOBBIES);
+    with(|steam| steam.members.push(PLAYER));
+    let mut data = lobby.to_ne_bytes().to_vec();
+    data.extend([0; 8]);
+    data.extend(if lobby == LOBBY { 1i32 } else { 2 }.to_ne_bytes());
+    if cfg!(windows) {
+        data.extend([0; 4]);
+    }
+    ask(504, data)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_LeaveLobby(this: Interface, lobby: u64) {
+    is(this, LOBBIES);
+    assert_eq!(lobby, LOBBY);
+    with(|steam| {
+        steam.log.push("left".into());
+        steam.members.clear();
+    });
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_RequestLobbyList(this: Interface) -> u64 {
+    is(this, LOBBIES);
+    ask(510, 1u32.to_ne_bytes().to_vec())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter(
+    this: Interface,
+    key: Text,
+    value: Text,
+    how: c_int,
+) {
+    is(this, LOBBIES);
+    with(|steam| {
+        steam
+            .log
+            .push(format!("where {} {how} {}", read(key), read(value)));
+    });
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_AddRequestLobbyListResultCountFilter(
+    this: Interface,
+    most: c_int,
+) {
+    is(this, LOBBIES);
+    with(|steam| steam.log.push(format!("most {most}")));
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_AddRequestLobbyListDistanceFilter(
+    this: Interface,
+    distance: c_int,
+) {
+    is(this, LOBBIES);
+    assert_eq!(distance, 3);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_GetLobbyByIndex(this: Interface, index: c_int) -> u64 {
+    is(this, LOBBIES);
+    if index == 0 { LOBBY } else { 0 }
+}
+
+/// Whoever came first.
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_GetLobbyOwner(this: Interface, _lobby: u64) -> u64 {
+    is(this, LOBBIES);
+    with(|steam| steam.members.first().copied().unwrap_or(0))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(this: Interface, _lobby: u64) -> c_int {
+    is(this, LOBBIES);
+    with(|steam| steam.members.len() as c_int)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(
+    this: Interface,
+    _lobby: u64,
+    index: c_int,
+) -> u64 {
+    is(this, LOBBIES);
+    with(|steam| steam.members[index as usize])
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_GetLobbyData(
+    this: Interface,
+    _lobby: u64,
+    key: Text,
+) -> Text {
+    is(this, LOBBIES);
+    with(|steam| {
+        let value = steam.texts.get(&read(key)).cloned().unwrap_or_default();
+        steam.text = CString::new(value).unwrap();
+        steam.text.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamMatchmaking_SetLobbyData(
+    this: Interface,
+    lobby: u64,
+    key: Text,
+    value: Text,
+) -> bool {
+    is(this, LOBBIES);
+    assert_eq!(lobby, LOBBY);
+    with(|steam| steam.texts.insert(read(key), read(value)));
+    true
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog(this: Interface, lobby: u64) {
+    is(this, FRIENDS);
+    assert_eq!(lobby, LOBBY);
+    with(|steam| steam.log.push("invite".into()));
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess(this: Interface) {
+    is(this, NET_UTILS);
+}
+
+/// The kind, the length and the number of an account, in 136 bytes.
+type Identity = [u8; 136];
+
+fn account(identity: *const Identity) -> u64 {
+    let identity = unsafe { *identity };
+    assert_eq!(identity[..8], [16, 0, 0, 0, 8, 0, 0, 0]);
+    u64::from_ne_bytes(identity[8..16].try_into().unwrap())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn SteamAPI_ISteamNetworkingMessages_SendMessageToUser(
+    this: Interface,
+    to: *const Identity,
+    data: *const u8,
+    len: u32,
+    flags: c_int,
+    channel: c_int,
+) -> c_int {
+    is(this, MESSAGES);
+    assert_eq!((flags, channel), (33, 0));
+    let data = unsafe { std::slice::from_raw_parts(data, len as usize) };
+    let line = format!("to {}: {}", account(to), String::from_utf8_lossy(data));
+    with(|steam| steam.log.push(line));
+    1
+}
+
+#[repr(C)]
+struct Message {
+    data: *mut u8,
+    len: c_int,
+    connection: u32,
+    from: Identity,
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel(
+    this: Interface,
+    _channel: c_int,
+    messages: *mut *mut Message,
+    most: c_int,
+) -> c_int {
+    is(this, MESSAGES);
+    assert_eq!(most, 1);
+    let Some((player, data)) = with(|steam| steam.mail.pop_front()) else {
+        return 0;
+    };
+    let mut from = [0; 136];
+    from[0] = 16;
+    from[4] = 8;
+    from[8..16].copy_from_slice(&player.to_ne_bytes());
+    let message = Message {
+        len: data.len() as c_int,
+        data: Box::into_raw(data.into_boxed_slice()).cast(),
+        connection: 0,
+        from,
+    };
+    unsafe { *messages = Box::into_raw(Box::new(message)) };
+    1
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn SteamAPI_SteamNetworkingMessage_t_Release(message: *mut Message) {
+    unsafe {
+        let message = Box::from_raw(message);
+        let data = std::ptr::slice_from_raw_parts_mut(message.data, message.len as usize);
+        drop(Box::from_raw(data));
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser(
+    this: Interface,
+    player: *const Identity,
+) -> bool {
+    is(this, MESSAGES);
+    let line = format!("accept {}", account(player));
+    with(|steam| steam.log.push(line));
+    true
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn SteamAPI_ISteamNetworkingMessages_CloseSessionWithUser(
+    this: Interface,
+    player: *const Identity,
+) -> bool {
+    is(this, MESSAGES);
+    let line = format!("hang up {}", account(player));
+    with(|steam| steam.log.push(line));
+    true
 }

@@ -2,8 +2,8 @@
 
 The `pulsar.publisher_steam` plugin gives a game Steam's features and uploads its builds to Steam.
 
-- **In the game**: achievements and stats, the overlay, and cloud saves, for players who have Steam. Without Steam
-  the game runs as usual.
+- **In the game**: achievements and stats, the overlay, cloud saves and online games with friends, for players who have
+  Steam. Without Steam the game runs as usual.
 - **In the editor**: **Steam** in the publish button, which uploads a build through SteamCMD.
 
 The settings are in **Project Settings > Plugins > Steam**. A guide for game makers is on
@@ -21,6 +21,10 @@ The settings are in **Project Settings > Plugins > Steam**. A guide for game mak
 Scripts and Blueprints call the `steam::` functions (category **Steam**), which do nothing without Steam.
 Saved games are kept in Steam Cloud on their own, once the app has a cloud quota on the partner site.
 
+For multiplayer games the plugin is the session service `steam`: a hosted game is a Steam lobby, friends join through
+an invitation (or anybody from a list, if the host lets everybody in), and the traffic goes over Steam's network, so no router needs a setting. It is used
+through the engine's own multiplayer functions (`session::host`, `session::invite`, `session::find`, `session::join`).
+
 **No file of Valve's is in this repository**, and none may be added. The Steamworks SDK Access Agreement lets a developer
 ship the library with a game, but not hand out the SDK or its headers. `src/game/api.rs` declares the few functions it calls
 from Valve's public documentation and loads the library while the game runs.
@@ -30,6 +34,7 @@ from Valve's public documentation and loads the library while the game runs.
 | `src/game/client.rs` | The connection, from the start of the game to its end |
 | `src/game/api.rs` | Steam's library, loaded by hand |
 | `src/game/cloud.rs` | Saved games in Steam Cloud |
+| `src/game/sessions.rs` | Online games: lobbies, invitations, and the datagrams between players |
 | `src/game/script.rs`, `events.rs` | What scripts call and hear |
 | `src/publish/` | The upload, and Steam's library in a packaged game |
 
