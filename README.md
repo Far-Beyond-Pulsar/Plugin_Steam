@@ -9,6 +9,16 @@ The `pulsar.publisher_steam` plugin gives a game Steam's features and uploads it
 The settings are in **Project Settings > Plugins > Steam**. A guide for game makers is on
 [pulsarnative.com/docs](https://pulsarnative.com/docs/guides/game-dev/steam).
 
+## Getting started
+
+For Steam's features in your game, follow [Steam in the game](#steam-in-the-game). To upload builds, follow [Publishing builds](#publishing-builds).
+
+## What you need
+
+- [Pulsar-Native](https://github.com/Far-Beyond-Pulsar/Pulsar-Native). The plugin comes with its source (`plugins/vendor/publisher_steam`), so there is nothing else to download. It is on by default. To turn it off for a project, add `"pulsar.publisher_steam" = false` under `[plugins]` in the project's `Pulsar.toml`.
+- A Steamworks partner account and an App ID.
+- For the game features, the Steamworks SDK 1.61 or newer. To publish, SteamCMD.
+
 ## Steam in the game
 
 1. Get the [Steamworks SDK](https://partner.steamgames.com/downloads/list) (1.61 or newer) from Valve, with a Steamworks partner account,
@@ -24,17 +34,6 @@ Saved games are kept in Steam Cloud on their own, once the app has a cloud quota
 **No file of Valve's is in this repository**, and none may be added. The Steamworks SDK Access Agreement lets a developer
 ship the library with a game, but not hand out the SDK or its headers. `src/game/api.rs` declares the few functions it calls
 from Valve's public documentation and loads the library while the game runs.
-
-| Code | What it does |
-|---|---|
-| `src/game/client.rs` | The connection, from the start of the game to its end |
-| `src/game/api.rs` | Steam's library, loaded by hand |
-| `src/game/cloud.rs` | Saved games in Steam Cloud |
-| `src/game/script.rs`, `events.rs` | What scripts call and hear |
-| `src/publish/` | The upload, and Steam's library in a packaged game |
-
-The tests run the game's side over a stand-in for Steam's library (`tests/stand_in/steam_api.rs`), so they need
-neither Steam nor the SDK.
 
 ## Publishing builds
 
@@ -58,3 +57,18 @@ names a beta branch; the default branch is set live on the partner site. **Previ
 build without uploading.
 
 The icon shows Valve's Steam logo; see ICON-NOTICE.md. Steam is a trademark of Valve Corporation.
+
+## For developers
+
+Pulsar-Native vendors this repository as a git submodule at `plugins/vendor/publisher_steam`. It builds only inside a Pulsar-Native checkout.
+
+| Code | What it does |
+|---|---|
+| `src/game/client.rs` | The connection, from the start of the game to its end |
+| `src/game/api.rs` | Steam's library, loaded by hand |
+| `src/game/cloud.rs` | Saved games in Steam Cloud |
+| `src/game/script.rs`, `events.rs` | What scripts call and hear |
+| `src/publish/` | The upload, and Steam's library in a packaged game |
+
+The tests run the game's side over a stand-in for Steam's library (`tests/stand_in/steam_api.rs`), so they need
+neither Steam nor the SDK.
