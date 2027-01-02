@@ -54,8 +54,12 @@ macro_rules! functions {
             /// # Safety
             /// `library` is Steam's, whose functions have these signatures.
             unsafe fn load(library: &Library) -> Result<Self, String> {
-                Ok(Self { $($field: *unsafe { library.get($symbol) }
-                    .map_err(|_| too_old($symbol))?,)* })
+                Ok(Self { $(
+                    // SAFETY: this function's contract: the symbol has the
+                    // signature of the field it fills.
+                    $field: *unsafe { library.get($symbol) }
+                        .map_err(|_| too_old($symbol))?,
+                )* })
             }
         }
     };
